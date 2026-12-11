@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Déchets en déchèterie (DEEE) par département</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+  <h1>Tonnages de DEEE en déchèterie par département</h1>
+  <div style="margin: 1.5rem 0;">
+    <label for="slider">Année : <span id="annee-label">2009</span></label><br>
+    <input id="slider" type="range" value="0" min="0" max="6" step="1" style="width: 280px;">
+  </div>
+  <div id="carte"></div>
+  <div id="tooltip"></div>
+  <script src="script.js"></script>
+</body>
+</html>

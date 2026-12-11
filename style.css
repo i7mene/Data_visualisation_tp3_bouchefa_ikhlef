@@ -1,0 +1,7 @@
+body { font-family: sans-serif; margin: 2rem; }
+#tooltip {
+  position: absolute; opacity: 0; pointer-events: none;
+  background: #fff; border: 1px solid #999; border-radius: 4px;
+  padding: 4px 8px; font-size: 13px;
+}
+path { stroke: #fff; stroke-width: 0.5; }
