@@ -1,19 +1,88 @@
+
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
-  <meta charset="utf-8">
-  <title>Déchets en déchèterie (DEEE) par département</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="https://d3js.org/d3.v7.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Visualisation des déchets en France</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Bibliothèque D3.js -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+
 </head>
+
 <body>
-  <h1>Tonnages de DEEE en déchèterie par département</h1>
-  <div style="margin: 1.5rem 0;">
-    <label for="slider">Année : <span id="annee-label">2009</span></label><br>
-    <input id="slider" type="range" value="0" min="0" max="6" step="1" style="width: 280px;">
-  </div>
-  <div id="carte"></div>
-  <div id="tooltip"></div>
-  <script src="script.js"></script>
+
+    <header>
+        <h1>Évolution des déchets par département</h1>
+        <p>
+            Visualisation interactive du tonnage des déchets
+            en France entre 2009 et 2021.
+        </p>
+    </header>
+
+    <main>
+
+        <!-- Filtres -->
+        <section class="filtres">
+
+            <div class="filtre">
+                <label for="type-filtre">
+                    Type de déchets
+                </label>
+
+                <select id="type-filtre">
+                    <option value="Tous">Tous les types</option>
+                </select>
+            </div>
+
+            <div class="filtre">
+                <label for="annee-filtre">
+                    Année
+                </label>
+
+                <select id="annee-filtre">
+                    <option value="Toutes">Toutes les années</option>
+                </select>
+            </div>
+
+        </section>
+
+        <!-- Résultat du filtrage -->
+        <section class="indicateur">
+            <h2>Tonnage total</h2>
+
+            <p id="total-tonnage">
+                Chargement des données...
+            </p>
+        </section>
+
+        <!-- Carte interactive -->
+        <section class="visualisation">
+
+            <h2>Répartition géographique des déchets</h2>
+
+            <div id="carte"></div>
+
+            <div id="tooltip"></div>
+
+        </section>
+
+    </main>
+
+    <footer>
+        <p>
+            Projet de visualisation interactive de données
+            — Master 2 Data Science — Université Lyon 1
+        </p>
+    </footer>
+
+    <!-- Script JavaScript -->
+    <script src="script.js"></script>
+
 </body>
 </html>

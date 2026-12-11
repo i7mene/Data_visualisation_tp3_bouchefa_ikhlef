@@ -4,17 +4,26 @@ const annees = ["2009", "2011", "2013", "2015", "2017", "2019", "2021"];
 const width = 800;
 const height = 800;
 
-let anneeCourante = "2009";
-let json;
+let donnees = [];
+let departements = [];
+
+// Vérification des éléments HTML
+if (!document.querySelector("#carte") ||
+    !document.querySelector("#type-filtre") ||
+    !document.querySelector("#annee-filtre") ||
+    !document.querySelector("#total-tonnage") ||
+    !document.querySelector("#tooltip")) {
+    console.error("Erreur : un ou plusieurs éléments HTML sont manquants.");
+}
 
 // Création du SVG
 const svg = d3.select("#carte")
     .append("svg")
     .attr("viewBox", `0 0 ${width} ${height}`)
-    .style("width", "100%")
-    .style("max-width", "800px");
+    .attr("width", "100%")
+    .attr("height", "100%");
 
-// Projection cartographique
+// Projection géographique
 const projection = d3.geoConicConformal()
     .center([2.454071, 46.279229])
     .scale(2800)
@@ -22,159 +31,235 @@ const projection = d3.geoConicConformal()
 
 const path = d3.geoPath().projection(projection);
 
-// Échelle de couleurs
-const color = d3.scaleSequential(d3.interpolateYlGnBu);
-
-// Tooltip
+// Sélection des éléments HTML
 const tooltip = d3.select("#tooltip");
+const selectType = d3.select("#type-filtre");
+const selectAnnee = d3.select("#annee-filtre");
 
-// Chargement du GeoJSON et du fichier CSV
-Promise.all([
-    d3.json("data/departements.geojson"),
-    d3.csv("data/dechets.csv")
-])
-.then(([geo, data]) => {
+// Normalisation des codes départementaux
+function normaliserCode(code) {
+    const valeur = String(code).trim();
 
-    json = geo;
-
-    // Nettoyage et préparation des données
-    const cleanData = data.map(row => ({
-        annee: String(row.ANNEE).trim(),
-        departement: String(row.C_DEPT).trim(),
-        type: String(row.L_TYP_REG_DECHET).trim(),
-        tonnage: parseFloat(
-            String(row.TONNAGE_T).replace(",", ".")
-        )
-    }))
-    .filter(row =>
-        row.type === "DEEE" &&
-        annees.includes(row.annee) &&
-        Number.isFinite(row.tonnage)
-    );
-
-    console.log("Données nettoyées :", cleanData);
-
-    // Vérification des données
-    if (cleanData.length === 0) {
-        throw new Error("Aucune donnée DEEE valide trouvée.");
+    // Conserve les codes corses et les autres codes non numériques
+    if (/^\d+$/.test(valeur)) {
+        return valeur.padStart(2, "0");
     }
 
-    // Regroupement des tonnages par département et par année
-    const agg = d3.rollup(
-        cleanData,
-        v => d3.sum(v, d => d.tonnage),
-        d => d.departement,
-        d => d.annee
-    );
+    return valeur;
+}
 
-    // Jointure des données CSV avec le GeoJSON
-    json.features.forEach(feature => {
+// Chargement des fichiers
+d3.json("data/departements.geojson")
+    .then(geojson => {
 
-        const codeDept = String(feature.properties.code);
+        console.log("GeoJSON chargé :", geojson);
 
-        const valeurs = agg.get(codeDept) || new Map();
+        if (!geojson || !Array.isArray(geojson.features)) {
+            throw new Error("Le fichier GeoJSON ne contient pas de tableau features.");
+        }
 
-        // Dictionnaire des valeurs pour chaque année
-        feature.properties.valeursParAnnee = {};
+        departements = geojson.features;
 
-        annees.forEach(annee => {
-            feature.properties.valeursParAnnee[annee] =
-                valeurs.has(annee) ? valeurs.get(annee) : null;
+        return d3.csv("data/dechets.csv");
+    })
+    .then(csv => {
+
+        console.log("CSV chargé :", csv);
+        console.log("Nombre de lignes :", csv.length);
+
+        if (!csv || csv.length === 0) {
+            throw new Error("Le fichier CSV est vide.");
+        }
+
+        // Vérification des colonnes nécessaires
+        const colonnes = [
+            "ANNEE",
+            "C_DEPT",
+            "L_TYP_REG_DECHET",
+            "TONNAGE_T"
+        ];
+
+        colonnes.forEach(colonne => {
+            if (!(colonne in csv[0])) {
+                throw new Error("Colonne manquante dans le CSV : " + colonne);
+            }
         });
+
+        // Préparation des données
+        donnees = csv.map(d => ({
+            annee: String(d.ANNEE).trim(),
+            departement: normaliserCode(d.C_DEPT),
+            type: String(d.L_TYP_REG_DECHET).trim(),
+            tonnage: parseFloat(
+                String(d.TONNAGE_T).replace(",", ".").trim()
+            ) || 0
+        }));
+
+        // Vérification des données
+        console.log("Données préparées :", donnees);
+        console.log("Départements :", departements.length);
+
+        // Vérification des propriétés du GeoJSON
+        if (departements.length > 0) {
+            console.log("Exemple de département :", departements[0].properties);
+        }
+
+        // Remplissage du filtre des types
+        const types = [...new Set(donnees.map(d => d.type))].sort();
+
+        selectType.selectAll("option.type")
+            .data(types)
+            .enter()
+            .append("option")
+            .attr("class", "type")
+            .attr("value", d => d)
+            .text(d => d);
+
+        // Remplissage du filtre des années
+        selectAnnee.selectAll("option.annee")
+            .data(annees)
+            .enter()
+            .append("option")
+            .attr("class", "annee")
+            .attr("value", d => d)
+            .text(d => d);
+
+        // Dessin initial de la carte
+        dessinerCarte();
+
+        // Écoute des changements de filtres
+        selectType.on("change", dessinerCarte);
+        selectAnnee.on("change", dessinerCarte);
+
+    })
+    .catch(error => {
+
+        console.error("ERREUR DE CHARGEMENT :", error);
+
+        d3.select("#total-tonnage")
+            .text("Erreur : " + error.message);
+
+        alert("Erreur lors du chargement des données : " + error.message);
     });
 
-    // Calcul dynamique des valeurs minimales et maximales
-    const toutesLesValeurs = Array.from(agg.values())
-        .flatMap(departements => Array.from(departements.values()));
 
-    const min = d3.min(toutesLesValeurs);
-    const max = d3.max(toutesLesValeurs);
+// Fonction principale de la carte
+function dessinerCarte() {
 
-    color.domain([min, max]);
+    const typeChoisi = selectType.property("value");
+    const anneeChoisie = selectAnnee.property("value");
 
-    console.log("Valeur minimale :", min);
-    console.log("Valeur maximale :", max);
+    // Filtrage des données
+    const donneesFiltrees = donnees.filter(d => {
 
-    // Dessin initial de la carte
-    svg.selectAll("path")
-        .data(json.features)
-        .join("path")
+        const bonType =
+            typeChoisi === "Tous" || d.type === typeChoisi;
+
+        const bonneAnnee =
+            anneeChoisie === "Toutes" || d.annee === anneeChoisie;
+
+        return bonType && bonneAnnee;
+    });
+
+    // Calcul du tonnage par département
+    const totaux = d3.rollup(
+        donneesFiltrees,
+        v => d3.sum(v, d => d.tonnage),
+        d => d.departement
+    );
+
+    // Association du tonnage aux départements
+    departements.forEach(d => {
+
+        const code = normaliserCode(d.properties.code);
+
+        d.tonnage = totaux.get(code) || 0;
+    });
+
+    // Calcul du maximum pour l'échelle de couleurs
+    const maximum = d3.max(departements, d => d.tonnage) || 1;
+
+    const couleur = d3.scaleSequential()
+        .domain([0, maximum])
+        .interpolator(d3.interpolateYlGnBu);
+
+    // Dessin des départements
+    const cartes = svg.selectAll(".departement")
+        .data(departements, d => d.properties.code);
+
+    cartes.exit().remove();
+
+    const nouvellesCartes = cartes.enter()
+        .append("path")
+        .attr("class", "departement");
+
+    nouvellesCartes.merge(cartes)
         .attr("d", path)
-        .attr("stroke", "#ffffff")
-        .attr("stroke-width", 0.5)
-        .style("fill", "#eee")
+        .transition()
+        .duration(500)
+        .attr("fill", d =>
+            d.tonnage > 0 ? couleur(d.tonnage) : "#eeeeee"
+        );
 
-        // Affichage du tooltip au survol
+    // Infobulle au survol
+    svg.selectAll(".departement")
         .on("mouseover", function(event, d) {
 
-            const valeur = d.properties.valeursParAnnee[anneeCourante];
+            d3.select(this)
+                .attr("stroke", "#222")
+                .attr("stroke-width", 1.5);
+
+            const nom = d.properties.nom || "Département inconnu";
+            const code = d.properties.code;
 
             tooltip
                 .style("opacity", 1)
-                .html(
-                    "<strong>" + d.properties.nom + "</strong> : " +
-                    (valeur !== null
-                        ? valeur.toFixed(2) + " t"
-                        : "Pas de donnée")
-                );
+                .html(`
+                    <strong>${nom}</strong><br>
+                    Département : ${code}<br>
+                    Tonnage : ${d3.format(",.2f")(d.tonnage)} tonnes
+                `);
         })
-
-        // Déplacement du tooltip avec la souris
         .on("mousemove", function(event) {
 
             tooltip
-                .style("left", (event.pageX + 10) + "px")
-                .style("top", (event.pageY - 15) + "px");
+                .style("left", (event.pageX + 15) + "px")
+                .style("top", (event.pageY + 15) + "px");
         })
-
-        // Masquer le tooltip
         .on("mouseout", function() {
+
+            d3.select(this)
+                .attr("stroke", "white")
+                .attr("stroke-width", 0.5);
+
             tooltip.style("opacity", 0);
         });
 
-    // Affichage de la carte pour l'année initiale
-    drawMap(anneeCourante);
+    // Calcul du tonnage total
+    const total = d3.sum(
+        donneesFiltrees,
+        d => d.tonnage
+    );
 
-})
-.catch(error => {
-    console.error("Erreur lors du chargement des données :", error);
-});
+    // Affichage du résultat
+    const nomType = typeChoisi === "Tous"
+        ? "Tous les types de déchets"
+        : typeChoisi;
 
+    const nomAnnee = anneeChoisie === "Toutes"
+        ? "Toutes les années"
+        : anneeChoisie;
 
-// Fonction de mise à jour de la carte selon l'année
-function drawMap(annee) {
+    d3.select("#total-tonnage")
+        .html(`
+            <strong>${nomType}</strong> — ${nomAnnee}<br>
+            Tonnage total :
+            <strong>${d3.format(",.2f")(total)} tonnes</strong>
+        `);
 
-    anneeCourante = annee;
-
-    svg.selectAll("path")
-        .data(json.features)
-        .transition()
-        .duration(400)
-        .style("fill", function(d) {
-
-            const valeur = d.properties.valeursParAnnee[annee];
-
-            return valeur !== null
-                ? color(valeur)
-                : "#eee";
-        });
+    console.log("Filtre appliqué :", {
+        type: typeChoisi,
+        annee: anneeChoisie,
+        total: total
+    });
 }
-
-
-// Gestion du slider temporel
-const slider = d3.select("#slider");
-
-slider.property("value", 0);
-
-d3.select("#annee-label").text(annees[0]);
-
-slider.on("input", function() {
-
-    const annee = annees[this.value];
-
-    // Mise à jour de l'étiquette
-    d3.select("#annee-label").text(annee);
-
-    // Mise à jour de la carte
-    drawMap(annee);
-});
